@@ -19,12 +19,18 @@ the list of all reducta (truncations) of members of `F`,
 
 * every coefficient `r.coeff i`, `i ≤ r.natDegree`, of every `r ∈ T`;
 * the principal subresultant coefficients of `r` and `r.derivative`;
-* the principal subresultant coefficients of `r` and `s`, for all `r, s ∈ T`,
+* the principal subresultant coefficients of `r` and `s`, for each unordered
+  pair `r, s ∈ T` (including `r = s`), in one order,
 
 at the actual degrees of the polynomials involved and at every index from zero
-through the smaller degree. As a set this is exactly Tau Ceti's
-`Finset.collinsProjection`; repeated reducta are computed once, and zero and
-other repeated entries are retained. The intended coefficient ring is a ring of polynomials in the
+through the smaller degree. Those of `r` with itself are listed in closed form
+(`selfPscs`) rather than computed: below `deg r` the coefficient matrix has two
+equal columns, and at `deg r` it is empty. Swapping `r` and `s` only changes the sign of a
+principal subresultant coefficient (Tau Ceti's `Polynomial.psc_comm`), so up to
+sign this is Tau Ceti's `Finset.collinsProjection`, with half of the
+reductum-pair determinants;
+repeated reducta are computed once, and zero and other repeated entries are
+retained. The intended coefficient ring is a ring of polynomials in the
 remaining variables.
 
 A principal subresultant coefficient is the determinant of the coefficient
@@ -93,6 +99,26 @@ def pscsWith [One R] [Add R] [Sub R] [Mul R]
 
 end Subresultant
 
+/-- The principal subresultant coefficients of `r` with itself at index
+`0, …, deg r`, in closed form: `0` below the degree, where the coefficient
+matrix has two equal columns, and `1`, the empty determinant, at it. A lawful
+determinant computes the same list (`pscsWith_self`). -/
+@[expose]
+def selfPscs [One R] (r : DensePoly R) : List R :=
+  List.replicate r.natDegree 0 ++ [1]
+
+/-- The principal subresultant coefficients of `T[i]` and `T[j]` for each pair
+of positions `i ≤ j`: each unordered pair of positions, self pairs included
+(in closed form, `selfPscs`), once, in list order. Over a commutative ring
+with a lawful `det` this is what `det` computes on every pair
+(`pscsWith_self`); over other carriers, or with another `det`, the self pairs
+need not be. -/
+@[expose]
+def pairPscsWith [One R] [Add R] [Sub R] [Mul R]
+    (det : ∀ {k : Nat}, SubresultantMinor.Square R k → R) : List (DensePoly R) → List R
+  | [] => []
+  | r :: rest => selfPscs r ++ rest.flatMap (Subresultant.pscsWith det r) ++ pairPscsWith det rest
+
 /-- The Collins projection of a finite family, with principal subresultant
 coefficients computed by the determinant algorithm `det`. See the module
 documentation for its members. -/
@@ -103,7 +129,7 @@ def collinsProjectionWith [One R] [Add R] [Sub R] [Mul R] [NatCast R]
   let T := (F.flatMap reducta).eraseDups
   T.flatMap (fun r => (List.range (r.natDegree + 1)).map r.coeff) ++
     T.flatMap (fun r => Subresultant.pscsWith det r r.derivative) ++
-    T.flatMap fun r => T.flatMap fun s => Subresultant.pscsWith det r s
+    pairPscsWith det T
 
 /-- The reference Collins projection, with principal subresultant coefficients
 computed by the dependency-free Laplace determinant. Its cost is factorial in
